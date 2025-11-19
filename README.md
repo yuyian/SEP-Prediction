@@ -22,7 +22,7 @@ SEP-Prediction is an open-source framework for forecasting Solar Energetic Parti
   - `rolling_combined_training.csv`, `rolling_combined_testing.csv`: Train/test splits based on SEPVAL event lists
   - `SEPValidationChallengePhaseIII_NonEvents_v4.csv`, `SEPValidationChallengePhaseIII_SEPevents_v5.csv`: SEPVAL event definitions ([more info](https://ccmc.gsfc.nasa.gov/community-workshops/ccmc-sepval-2023/))
 - `data_nrt/` — Near real-time data files for operational testing
-- `data_unprocessed/` — Unprocessed raw data and external sources:
+- `data_unprocessed/` — Unprocessed raw data (part) and external sources:
   - CME data from [DONKI](https://kauai.ccmc.gsfc.nasa.gov/DONKI/search/)
   - Flare data with [SunPy instructions](https://docs.sunpy.org/en/stable/generated/gallery/acquiring_data/querying_the_GOES_event_list.html)
   - SHARP magnetic data info: [JSOC documentation](http://jsoc.stanford.edu/doc/data/hmi/sharp/sharp.htm)
@@ -39,8 +39,8 @@ For questions or collaboration, contact [yuyian@umich.edu](mailto:yuyian@umich.e
 
 
 1. **Install required packages:**
-- We modeled with python 3.12, R 4.5.1
-- See requirements listed in each notebook (`.ipynb`) and R ('.R')
+- We modeled with python 3.12 and R 4.5.1
+- See requirements listed in each notebook (`.ipynb`) and R (`.R`)
 
 2. **Access large files:**
 - Download `df_sharp.csv` and `df_sharp_imputed.csv` from [Google Drive](https://drive.google.com/drive/folders/1Ii1k1WDRYbIz22o47xh8ujhdMvKNjvwg?usp=sharing).
