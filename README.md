@@ -1,6 +1,7 @@
 # SEP-Prediction
 
 **Solar Energetic Particle Forecasting with Multi-Task Deep Learning: SEPNet**
+** have a try**
 
 ## Overview
 
