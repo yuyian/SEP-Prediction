@@ -1,7 +1,7 @@
+rm(list=ls())
 ####----------------------------------------------------------------------------
 #  load in the original raw data
 ####----------------------------------------------------------------------------
-rm(list=ls())
 df_sharp=read.csv("/data_unprocessed/unprocessedclean_SHARP_20100501_20240224.csv",check.names = FALSE)
 csv_files=list.files(path = paste0('data_unprocessed/sharp_uncombined/'), pattern = "\\.csv$", full.names = TRUE)
 combined_data=do.call(rbind, lapply(csv_files, read.csv))
@@ -10,12 +10,9 @@ time_vec_posix=as.POSIXct(time_vec_clean, format="%Y.%m.%d %H:%M:%S",tz="UTC")
 time_vec_formatted=as.POSIXct(format(time_vec_posix, "%Y/%m/%d %H:%M:%S"),format="%Y/%m/%d %H:%M:%S",tz="UTC")
 combined_data$sharp_time=time_vec_formatted
 df_sharp2=combined_data[order(combined_data$sharp_time), ]
-
 df_flare=read.csv("/data_unprocessed/GoesFlareList-75-24.csv",check.names = FALSE)
 df_flare2=read.csv('/data_unprocessed/sunpy_go16_240201_250930.csv',check.names = FALSE)
-
 df_CME=read.csv("/data_unprocessed/CME_list_merged.csv",check.names = FALSE)
-
 df_SEP=read.csv("/data_unprocessed/GOES_integral_PRIMARY.1986-02-03.2025-09-10_sep_events.csv",check.names = FALSE)
 ####----------------------------------------------------------------------------
 #  Data preparation
@@ -29,8 +26,8 @@ convert_datetime=function(date_str) {
   return(date_parsed)
 }
 
-df_SEP[['start_time']]=as.POSIXct(sapply(df_SEP[['Time Period Start']],convert_datetime),format="%Y-%m-%d %H:%M:%S",tz="UTC")
-df_SEP[['end_time']]=as.POSIXct(sapply(df_SEP[['Time Period End']],convert_datetime),format="%Y-%m-%d %H:%M:%S",tz="UTC")
+df_SEP[['start_time']]=as.POSIXct(sapply(df_SEP[['>10.0 MeV 10.0 pfu SEP Start Time']],convert_datetime),format="%Y-%m-%d %H:%M:%S",tz="UTC")
+df_SEP[['end_time']]=as.POSIXct(sapply(df_SEP[['>10.0 MeV 10.0 pfu SEP End Time']],convert_datetime),format="%Y-%m-%d %H:%M:%S",tz="UTC")
 df_SEP=df_SEP[!is.na(df_SEP$start_time),]
 df_SEP= df_SEP[order(df_SEP$start_time), ]
 
@@ -104,6 +101,10 @@ time_convert=function(timevec){
   timevec=as.POSIXct(timevec,format="%Y-%m-%d %H:%M:%S",tz='UTC')
   return(timevec)
 }
+df_SEP_original=read.csv("/data_unprocessed/GOES_integral_PRIMARY.1986-02-03.2025-09-10_sep_events.csv",check.names = FALSE)
+select_begin=as.POSIXct(min(time_convert(df_SEP_original$`Time Period Start`))-hours(24),tz="UTC")
+select_end=as.POSIXct(min(max(time_convert(df_SEP_original$`Time Period End`)),max(df_CME0$event_time),max(df_flare0$end_time),max(df_sharp0$sharp_time)),tz="UTC")
+
 
 df_CME0=read.csv("/data/df_CME.csv",check.names = FALSE)
 df_CME0$event_time=time_convert(df_CME0$event_time)
@@ -123,10 +124,6 @@ df_sharp0$sharp_time=time_convert(df_sharp0$sharp_time)
 df_SEP0=read.csv("/data/df_SEP.csv",check.names = FALSE);dim(df_SEP0)
 df_SEP0$start_time=time_convert(df_SEP0$start_time)
 df_SEP0$end_time =time_convert( df_SEP0$end_time)
-
-
-select_begin=as.POSIXct(min(df_SEP0$start_time)-hours(24),tz="UTC")
-select_end=as.POSIXct(min(max(df_SEP0$end_time),max(df_CME0$event_time),max(df_flare0$end_time),max(df_sharp0$sharp_time)),tz="UTC")
 
 
 df_SEP=data.table(df_SEP0)[start_time>=select_begin & end_time <=select_end]
