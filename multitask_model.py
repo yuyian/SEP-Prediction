@@ -46,6 +46,8 @@ class FocalLoss(nn.Module):
             
         
 def evaluate(yreg_pred, ycls_pred, ycls_prob, yreg_true, ycls_true):
+    yreg_true = np.clip(yreg_true, -700, 700)
+    yreg_pred = np.clip(yreg_pred, -700, 700)
     yreg_true=np.expm1(yreg_true)
     yreg_pred=np.expm1(yreg_pred)
     mse = mean_squared_error(yreg_true, yreg_pred)
@@ -75,95 +77,26 @@ def evaluate(yreg_pred, ycls_pred, ycls_prob, yreg_true, ycls_true):
                 yreg_true=yreg_true, ycls_true=ycls_true)
 
 
-def evaluate_model(model, selector, X_tensor, yreg_tensor, ycls_tensor, device):
+    
+def prepare_data_loaders(X_tensor, yreg_tensor, ycls_tensor,
+                         feature_K, batch_size, device):
+    
     X_np = X_tensor.cpu().numpy()
-    X_sel = selector.transform(X_np)
+    ycls_np = ycls_tensor.cpu().numpy()
+    selector = SelectKBest(score_func=f_classif, k=feature_K)
+    X_sel = selector.fit_transform(X_np, ycls_np)
     X_sel_tensor = torch.tensor(X_sel, dtype=torch.float32).to(device)
-
     yreg_tensor = yreg_tensor.to(device)
     ycls_tensor = ycls_tensor.to(device)
 
-    model.eval()
-    with torch.no_grad():
-        yreg_pred, logits = model(X_sel_tensor)
-        ycls_prob = torch.sigmoid(logits).squeeze().cpu().numpy()
-        yreg_pred = yreg_pred.cpu().numpy()
-        yreg_true = yreg_tensor.cpu().numpy()
-        ycls_pred = (ycls_prob > 0.5).astype(int)
-        ycls_true = ycls_tensor.cpu().numpy()
-     
-    return evaluate(yreg_pred, ycls_pred, ycls_prob, yreg_true, ycls_true)
-
-def outputResults_model(model, selector, X_tensor, yreg_tensor, yclstensor, device):
-    X_np = X_tensor.cpu().numpy()
-    X_sel = selector.transform(X_np)
-    X_sel_tensor = torch.tensor(X_sel, dtype=torch.float32).to(device)
-
-    yreg_tensor = yreg_tensor.to(device)
-    yclstensor = yclstensor.to(device)
-
-    model.eval()
-    with torch.no_grad():
-        yreg_pred, logits = model(X_sel_tensor)
-        ycl_prob = torch.sigmoid(logits).squeeze().cpu().numpy()
-        yreg_pred = yreg_pred.cpu().numpy()
-        yreg_true = yreg_tensor.cpu().numpy()
-        ycl_pred = (ycl_prob > 0.5).astype(int)
-        ycl_true = yclstensor.cpu().numpy()
-        
-    yreg_true=np.expm1(yreg_true)
-    yreg_pred=np.expm1(yreg_pred)
-    
-    return dict(yreg_pred=yreg_pred, ycl_pred=ycl_pred, ycl_prob=ycl_prob,
-                yreg_true=yreg_true, ycl_true=ycl_true)
-    
-def prepare_data_loaders(Xtrain_tensor, yregtrain_tensor, yclstrain_tensor,
-                         Xval_tensor, yregval_tensor, yclsval_tensor,
-                         feature_K, batch_size, device):
-    
-    num_pos = (yclstrain_tensor == 1).sum().item()
-    num_neg = (yclstrain_tensor == 0).sum().item()
-    sample_weights = torch.where(yclstrain_tensor == 1,
-                                 torch.tensor(num_neg / (num_pos + 1e-8)),
-                                 torch.tensor(1.0))
-    sampler = WeightedRandomSampler(weights=sample_weights, num_samples=len(sample_weights), replacement=True)
-
-    num_pos = (yclsval_tensor == 1).sum().item()
-    num_neg = (yclsval_tensor == 0).sum().item()
-    sample_weights = torch.where(yclsval_tensor == 1,
-                                 torch.tensor(num_neg / (num_pos + 1e-8)),
-                                 torch.tensor(1.0))
-    sampler2 = WeightedRandomSampler(weights=sample_weights, num_samples=len(sample_weights), replacement=True)
-
-    Xtrain_np = Xtrain_tensor.cpu().numpy()
-    yclstrain_np = yclstrain_tensor.cpu().numpy()
-    Xval_np = Xval_tensor.cpu().numpy()
-
-    selector = SelectKBest(score_func=f_classif, k=feature_K)
-    Xtrain_sel = selector.fit_transform(Xtrain_np, yclstrain_np)
-    Xval_sel = selector.transform(Xval_np)
-
-    Xtrain_sel_tensor = torch.tensor(Xtrain_sel, dtype=torch.float32).to(device)
-    Xval_sel_tensor = torch.tensor(Xval_sel, dtype=torch.float32).to(device)
-
-    yregtrain_tensor = yregtrain_tensor.to(device)
-    yclstrain_tensor = yclstrain_tensor.to(device)
-    yregval_tensor = yregval_tensor.to(device)
-    yclsval_tensor = yclsval_tensor.to(device)
-
-    train_dataset = TensorDataset(Xtrain_sel_tensor, yregtrain_tensor, yclstrain_tensor)
-    val_dataset = TensorDataset(Xval_sel_tensor, yregval_tensor, yclsval_tensor)
-
-    train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True) 
-    val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=True) 
-    
-    
-    
-    return train_loader, val_loader, selector, feature_K
+    Dataset = TensorDataset(X_sel_tensor, yreg_tensor, ycls_tensor)
+    Loader = DataLoader(Dataset, batch_size=batch_size,  shuffle=True)  
+                             
+    return Loader, selector, feature_K
 
 
 
-def train_loop_MTM(train_loader, val_loader, input_dim, output_dim,
+def train_loop_MTM(train_loader, input_dim, output_dim,
                    lr, weight_decay, dropout_prob, 
                    max_epochs, patience, max_norm, device, LSTMTransformer):
 
@@ -178,11 +111,10 @@ def train_loop_MTM(train_loader, val_loader, input_dim, output_dim,
     crit_cls2 = FocalLoss(gamma=2, alpha=0.25,reduction='mean')
     crit_cls = nn.BCEWithLogitsLoss()
 
-    best_val_loss = float('inf')
+    best_train_loss = float('inf')
     patience_counter = 0
 
     for epoch in range(max_epochs):
-        # Training phase
         model.train()
         for xb, ybreg, ybcls in train_loader:
             xb, ybreg, ybcls = xb.to(device), ybreg.to(device), ybcls.to(device)
@@ -196,29 +128,28 @@ def train_loop_MTM(train_loader, val_loader, input_dim, output_dim,
             loss_all.backward()
             optimizer.step()
 
-        # Validation phase
         model.eval()
-        val_loss = 0
+        train_loss = 0
         with torch.no_grad():
-            for xb, ybreg, ybcls in val_loader:
+            for xb, ybreg, ybcls in train_loader:
                 xb, ybreg, ybcls = xb.to(device), ybreg.to(device), ybcls.to(device)
                 reg_pred, cls_logits = model(xb)
                 loss_reg = crit_reg(reg_pred, ybreg)/output_dim
                 loss_cls = crit_cls(cls_logits.view(-1), ybcls.view(-1))+10*crit_cls2(cls_logits.view(-1), ybcls.view(-1))
                 val_loss += (loss_reg+loss_cls).item()* xb.size(0)
  
-        val_loss /= len(val_loader.dataset)
-        scheduler.step(val_loss)
+        train_loss/= len(train_loader.dataset)
+        scheduler.step(train_loss)
 
-        if val_loss < best_val_loss:
-            best_val_loss = val_loss
+        if train_loss < best_train_loss:
+            best_train_loss = train_loss
             patience_counter = 0
         else:
             patience_counter += 1
             if patience_counter >= patience:
                 break
 
-    return model, best_val_loss
+    return model, best_train_loss
 
     
 class MultiTaskModel(nn.Module):
@@ -288,10 +219,7 @@ class MultiTaskModel_LSTMTransformer(nn.Module):
 
     
 def optuna_objective_MTM(trial,
-                     Xtrain_tensor, yregtrain_tensor, yclstrain_tensor,
-                     Xval_tensor, yregval_tensor, yclsval_tensor,
-                     Xtest_tensor, yregtest_tensor, yclstest_tensor,
-                     n_repeats=1,
+                     Xtrain_tensor, yregtrain_tensor, yclstrain_tensor, n_repeats=1,
                      device=torch.device('cuda' if torch.cuda.is_available() else 'cpu'),
                      LSTMTransformer=True,
                      max_epochs=1000, patiences=25, max_norm=1):
@@ -304,84 +232,143 @@ def optuna_objective_MTM(trial,
 
     output_dim = yregtrain_tensor.shape[1]
 
-    val_losses = []
+    train_losses = []
     for _ in range(n_repeats):
-        train_loader, val_loader, selector, input_dim = prepare_data_loaders(
+        train_loader, selector, input_dim = prepare_data_loaders(
             Xtrain_tensor, yregtrain_tensor, yclstrain_tensor,
-            Xval_tensor, yregval_tensor, yclsval_tensor,
             feature_K, batch_size, device)
     
-        model, val_loss = train_loop_MTM(
-            train_loader, val_loader, input_dim, output_dim,
+        model, train_loss = train_loop_MTM(
+            train_loader, input_dim, output_dim,
             lr, weight_decay, dropout_prob, # alpha, gamma,
             max_epochs, patiences, max_norm, device, LSTMTransformer)
 
-        val_losses.append(val_loss)
+        train_losses.append(train_loss)
 
-    return sum(val_losses) / len(val_losses)
+    return sum(train_losses) / len(train_losses)
 
 
+
+def threshold_chosen(model,selector, X_tensor, ycls_tensor, device):
+    X_np = X_tensor.cpu().numpy()
+    X_sel = selector.transform(X_np)
+    X_sel_tensor = torch.tensor(X_sel, dtype=torch.float32).to(device)
+    ycls_tensor = ycls_tensor.to(device)
+
+    model.eval()
+    with torch.no_grad():
+        yreg_pred, logits = model(X_sel_tensor)
+        ycls_prob = torch.sigmoid(logits).squeeze().cpu().numpy()
+        ycls_true = ycls_tensor.cpu().numpy()
+
+    best_threshold=0.5
+    max_hss=-10
+    best_ycls_pred = (ycls_prob > best_threshold).astype(int)
+
+    for threshold in np.linspace(0.0, 1.0, 101):
+        ycls_pred = (ycls_prob > threshold).astype(int)
+        tn, fp, fn, tp = confusion_matrix(ycls_true, ycls_pred).ravel()
+        denom = ((tp + fn) * (fn + tn) + (tp + fp) * (fp + tn))
+        if denom == 0:
+            hss = 0.0
+        else:
+            hss = 2.0 * (tp * tn - fp * fn) / denom
+        if hss >= max_hss:
+            max_hss = hss
+            best_threshold = threshold
+            best_ycls_pred = ycls_pred
+
+    print('best_threshold=',best_threshold)
+    return best_threshold
+
+
+def threshold_chosen_GM(ycls_proba, ycls_true):
+    best_threshold=0.5
+    max_hss=-10
+    best_ycls_pred = (ycls_proba > best_threshold).astype(int)
+
+    for threshold in np.linspace(0.0, 1.0, 101):
+        ycls_pred = (ycls_proba > threshold).astype(int)
+        tn, fp, fn, tp = confusion_matrix(ycls_true, ycls_pred).ravel()
+        denom = ((tp + fn) * (fn + tn) + (tp + fp) * (fp + tn))
+        if denom == 0:
+            hss = 0.0
+        else:
+            hss = 2.0 * (tp * tn - fp * fn) / denom
+
+        if hss >= max_hss:
+            max_hss = hss
+            best_threshold = threshold
+            best_ycls_pred = ycls_pred
+    print('best_threshold=',best_threshold)
+    
+    return best_threshold
+
+
+
+def evaluate_model(model, selector, X_tensor, yreg_tensor, ycls_tensor, device, threshold=0.5,resultsOutput=False):
+    X_np = X_tensor.cpu().numpy()
+    X_sel = selector.transform(X_np)
+    X_sel_tensor = torch.tensor(X_sel, dtype=torch.float32).to(device)
+
+    yreg_tensor = yreg_tensor.to(device)
+    ycls_tensor = ycls_tensor.to(device)
+
+    model.eval()
+    with torch.no_grad():
+        yreg_pred, logits = model(X_sel_tensor)
+        ycls_prob = torch.sigmoid(logits).squeeze().cpu().numpy()
+        yreg_pred = yreg_pred.cpu().numpy()
+        yreg_true = yreg_tensor.cpu().numpy()
+        ycls_pred = (ycls_prob > threshold).astype(int)
+        ycls_true = ycls_tensor.cpu().numpy()
+        
+    if resultsOutput:
+        yreg_true=np.expm1(yreg_true)
+        yreg_pred=np.expm1(yreg_pred)
+        
+        return dict(yreg_pred=yreg_pred, ycls_pred=ycls_pred, ycls_prob=ycls_prob,
+                    yreg_true=yreg_true, ycls_true=ycls_true)
+    else:
+        return evaluate(yreg_pred, ycls_pred, ycls_prob, yreg_true, ycls_true)
+
+
+   
 def train_evaluate_MTM(
         Xtrain_tensor, yregtrain_tensor, yclstrain_tensor,
         Xval_tensor, yregval_tensor, yclsval_tensor,
         Xtest_tensor, yregtest_tensor, yclstest_tensor, 
         device=torch.device('cuda' if torch.cuda.is_available() else 'cpu'),
-        LSTMTransformer=True,
+        LSTMTransformer=True,threshold_select=True,
         feature_K=10, dropout_prob=0.3, n_repeats=10, 
-        batch_size=64, lr=1e-4, weight_decay=1e-5, patiences=25, max_epochs=2000, max_norm=1):
+        batch_size=64, lr=1e-4, weight_decay=1e-5, patiences=25, max_epochs=2000, max_norm=1, resultsOutput=False):
 
     output_dim = yregtrain_tensor.shape[1]
-    results_train, results_val, results_test = [], [], []
+    thresholds, results_val, results_test = [], [], []
 
     for _ in range(n_repeats):
-        train_loader, val_loader, selector, input_dim = prepare_data_loaders(
+        train_loader, selector, input_dim = prepare_data_loaders(
             Xtrain_tensor, yregtrain_tensor, yclstrain_tensor,
-            Xval_tensor, yregval_tensor, yclsval_tensor,
             feature_K, batch_size, device)
 
         model, _ = train_loop_MTM(
-            train_loader, val_loader, input_dim, output_dim,
-            lr, weight_decay, dropout_prob=dropout_prob, 
+            train_loader, input_dim, output_dim,
+            lr, weight_decay, dropout_prob=dropout_prob, # alpha=alpha, gamma=gamma,  # fixed dropout here
             max_epochs=max_epochs, patience=patiences,
             max_norm=max_norm, device=device, LSTMTransformer=LSTMTransformer)
+        
+        if threshold_select:
+            threshold=threshold_chosen(model, selector, Xval_tensor,yclsval_tensor, device)
+        else:
+            threshold=0.5
 
-        results_train.append(evaluate_model(model, selector, Xtrain_tensor, yregtrain_tensor, yclstrain_tensor, device))
-        results_val.append(evaluate_model(model, selector, Xval_tensor, yregval_tensor, yclsval_tensor, device))
-        results_test.append(evaluate_model(model, selector, Xtest_tensor, yregtest_tensor, yclstest_tensor, device))
-
-    return model, results_train, results_val, results_test
-
-
-def train_outputResults_MTM(
-        Xtrain_tensor, yregtrain_tensor, yclstrain_tensor,
-        Xval_tensor, yregval_tensor, yclsval_tensor,
-        Xtest_tensor, yregtest_tensor, yclstest_tensor, 
-        device=torch.device('cuda' if torch.cuda.is_available() else 'cpu'),
-        LSTMTransformer=True,
-        feature_K=10, dropout_prob=0.3, n_repeats=10, 
-        batch_size=64, lr=1e-4, weight_decay=1e-5, patiences=25, max_epochs=2000, max_norm=1):
-
-    output_dim = yregtrain_tensor.shape[1]
-    results_train, results_val, results_test = [], [], []
-
-    for _ in range(n_repeats):
-        train_loader, val_loader, selector, input_dim = prepare_data_loaders(
-            Xtrain_tensor, yregtrain_tensor, yclstrain_tensor,
-            Xval_tensor, yregval_tensor, yclsval_tensor,
-            feature_K, batch_size, device)
-
-        model, _ = train_loop_MTM(
-            train_loader, val_loader, input_dim, output_dim,
-            lr, weight_decay, dropout_prob=dropout_prob, 
-            max_epochs=max_epochs, patience=patiences,
-            max_norm=max_norm, device=device, LSTMTransformer=LSTMTransformer)
-
-        results_train.append(outputResults_model(model, selector, Xtrain_tensor, yregtrain_tensor, yclstrain_tensor, device))
-        results_val.append(outputResults_model(model, selector, Xval_tensor, yregval_tensor, yclsval_tensor, device))
-        results_test.append(outputResults_model(model, selector, Xtest_tensor, yregtest_tensor, yclstest_tensor, device))
-
-    return model, results_train, results_val, results_test
-
+        thresholds.append(threshold)
+        results_val.append(evaluate_model(model, selector, Xval_tensor, yregval_tensor, yclsval_tensor, device, threshold, resultsOutput))
+        results_test.append(evaluate_model(model, selector, Xtest_tensor, yregtest_tensor, yclstest_tensor, device,threshold,resultsOutput))
+    
+    print('train_evaluate_MTM finished')
+    
+    return model, thresholds,results_val, results_test
 
 
 
