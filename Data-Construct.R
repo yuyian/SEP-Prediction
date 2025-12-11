@@ -14,6 +14,7 @@ df_flare=read.csv("/data_unprocessed/GoesFlareList-75-24.csv",check.names = FALS
 df_flare2=read.csv('/data_unprocessed/sunpy_go16_240201_250930.csv',check.names = FALSE)
 df_CME=read.csv("/data_unprocessed/CME_list_merged.csv",check.names = FALSE)
 df_SEP=read.csv("/data_unprocessed/GOES_integral_PRIMARY.1986-02-03.2025-09-10_sep_events.csv",check.names = FALSE)
+# df_SEP file is provided by the FetchSEP (Whitman, 2025) python module
 ####----------------------------------------------------------------------------
 #  Data preparation
 ####----------------------------------------------------------------------------
@@ -28,8 +29,11 @@ convert_datetime=function(date_str) {
 
 df_SEP[['start_time']]=as.POSIXct(sapply(df_SEP[['>10.0 MeV 10.0 pfu SEP Start Time']],convert_datetime),format="%Y-%m-%d %H:%M:%S",tz="UTC")
 df_SEP[['end_time']]=as.POSIXct(sapply(df_SEP[['>10.0 MeV 10.0 pfu SEP End Time']],convert_datetime),format="%Y-%m-%d %H:%M:%S",tz="UTC")
-df_SEP=df_SEP[!is.na(df_SEP$start_time),]
-df_SEP= df_SEP[order(df_SEP$start_time), ]
+df_SEP[['Period_start_time']]=as.POSIXct(sapply(df_SEP[['Time Period Start']],convert_datetime),format="%Y-%m-%d %H:%M:%S",tz="UTC")
+df_SEP[['Period_end_time']]=as.POSIXct(sapply(df_SEP[['Time Period End']],convert_datetime),format="%Y-%m-%d %H:%M:%S",tz="UTC")
+
+df_SEP=df_SEP[!is.na(df_SEP$Period_start_time),]
+df_SEP= df_SEP[order(df_SEP$Period_start_time),]
 
 
 df_CME[['event_time']]=paste0(df_CME[['Date']], ' ',df_CME[['Time_only']])
@@ -124,9 +128,10 @@ df_sharp0$sharp_time=time_convert(df_sharp0$sharp_time)
 df_SEP0=read.csv("/data/df_SEP.csv",check.names = FALSE);dim(df_SEP0)
 df_SEP0$start_time=time_convert(df_SEP0$start_time)
 df_SEP0$end_time =time_convert( df_SEP0$end_time)
+df_SEP0$Period_start_time=time_convert(df_SEP0$Period_start_time)
+df_SEP0$Period_end_time =time_convert( df_SEP0$Period_end_time)
 
-
-df_SEP=data.table(df_SEP0)[start_time>=select_begin & end_time <=select_end]
+df_SEP=data.table(df_SEP0)[Period_start_time>=select_begin & Period_end_time <=select_end]
 df_CME=data.table(df_CME0)[event_time>=select_begin & event_time <=select_end]
 df_flare=data.table(df_flare0)[start_time>=select_begin & end_time<=select_end]
 df_sharp=data.table(df_sharp0)[sharp_time>=select_begin & sharp_time<=select_end]
@@ -188,9 +193,9 @@ while (window_end<select_end) {
   candidates_CME=df_CME[event_time < window_end & event_time >= window_begin]
   future_CME=df_CME[event_time < (window_end+hours(24)) & event_time >= (window_begin+hours(24))]
   candidates_flare=df_flare[start_time < window_end & end_time >= window_begin]
-  future_flare=df_flare[start_time<(window_end + hours(24)) & end_time >= (window_begin+hours(24))]
-  candidates_SEP=df_SEP[start_time <= window_end & end_time > window_begin]
-  future_SEP=df_SEP[start_time <= (window_end+hours(24)) & end_time > (window_begin+hours(24))]
+  future_flare=df_flare[start_time < (window_end + hours(24)) & end_time >= (window_begin+hours(24))]
+  candidates_SEP=df_SEP[period_start_time < window_end & period_end_time >= window_begin]
+  future_SEP=df_SEP[period_start_time < (window_end+hours(24)) & period_end_time >= (window_begin+hours(24))]
   
   
   Matched=list()
@@ -314,10 +319,18 @@ while (window_end<select_end) {
       }
     }
   }
+  
   if(nrow(future_SEP)>0){ 
-    Matched[['future_SEP_MaxFlux']]=mean(na.omit(future_SEP$`Peak Flux >10 MeV [pfu] - OMNI`))
+    if(length(na.omit(future_SEP$start_time))>0){
+      Matched[['future_Operational_SEP_label']]=1
+    }else{
+      Matched[['future_Operational_SEP_label']]=0
+    }
+    Matched[['future_SEP_MaxFlux']]=max(na.omit(future_SEP$`>10.0 MeV 10.0 pfu Max Flux (pfu)`))
     Matched[['future_SEP_label']]=1
+    
   }else{ 
+    Matched[['future_Operational_SEP_label']]=0
     Matched[['future_SEP_MaxFlux']]=0
     Matched[['future_SEP_label']]=0
   }
@@ -374,17 +387,17 @@ for(i in 1:length(SEPVAL$SEPevents)){
 }
 Testing_windows_SEP=rolling_combinded[Testing_SEP_rows,]
 Testing_windows_SEP$future_SEP_label=1
-
+Testing_windows_SEP$future_Operational_SEP_label=1
 
 Testing_NonSEP_rows=c()
 for(i in 1:length(SEPVAL$NonSEPevent)){
   time_i=SEPVAL$NonSEPevent[i]-hours(24)
   win_i=which(rolling_combinded$window_begin<= time_i & rolling_combinded$window_end > time_i)
-  if(length(win_i)<1){print(i)}
   Testing_NonSEP_rows=c(Testing_NonSEP_rows,win_i)
 }
 Testing_windows_NonSEP=rolling_combinded[Testing_NonSEP_rows,]
 Testing_windows_NonSEP$future_SEP_label=0
+Testing_windows_NonSEP$future_Operational_SEP_label=0
 
 rolling_combinded_testing=rbind(Testing_windows_SEP,Testing_windows_NonSEP)
 rolling_combinded_testing$sharp_label=1
