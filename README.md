@@ -4,12 +4,12 @@
 
 ## Overview
 
-SEP-Prediction is an open-source framework for forecasting Solar Energetic Particle (SEP) events using advanced multi-task deep learning approaches. This project leverages comprehensive space weather data—including solar flares, coronal mass ejections (CMEs), and solar magnetic field parameters (SHARP)—to deliver reliable SEP predictions and alerts. Our main model, SEPNet, combines LSTM and transformer architectures to capture both temporal trends and contextual dependencies in solar activity.
+SEP-Prediction is an open-source framework for forecasting Solar Energetic Particle (SEP) events using advanced multi-task deep learning approaches. This project leverages comprehensive space weather data, including solar flares, coronal mass ejections (CMEs), and solar magnetic field parameters (SHARP), to deliver reliable SEP predictions and alerts. Our main model, SEPNet, combines LSTM and transformer architectures to capture both temporal trends and contextual dependencies in solar activity.
 
 ## Features
 
 - Joint prediction of SEP occurrence and solar activity
-- Incorporation of SHARP magnetic field parameters, flare, and CME features
+- Incorporation of flare, CME features, and SHARP magnetic field parameters
 - Benchmarking deep learning methods against classical machine learning algorithms
 - Ready-to-use datasets and scripts for easy replication and further experimentation
 
