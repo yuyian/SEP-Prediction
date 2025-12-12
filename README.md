@@ -30,7 +30,8 @@ SEP-Prediction is an open-source framework for forecasting Solar Energetic Parti
 - `multitask_model.py` — SEPNet multi-task deep learning model implementation
 - `Main_SEPVAL.ipynb` — Main notebook for SEPNet and SEPNet2 experiments with SEPVAL dataset
 - `OtherGeneralModels_SEPVAL.ipynb` — Classical ML baselines (logistic regression, random forest, SVM, XGB)
-- `Main_Stratified.ipynb` — Stratified experimentation notebook
+- `Main_Stratified.ipynb` — Stratified experimentation notebook, targeting classification of general SEP (>10 MeV 1e-6 pfu)
+- `Main_Stratified_Operational_SEP.ipynb` — Stratified experimentation notebook, targeting classification of operational SEP (>10 MeV 10 pfu)
 - `Main_RealTime.ipynb` — Notebook for real-time SEP event prediction
 
 ## Contact
